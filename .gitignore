@@ -1,0 +1,4 @@
+# what an editor or the operating system creates
+.idea/
+*.iml
+.DS_Store
