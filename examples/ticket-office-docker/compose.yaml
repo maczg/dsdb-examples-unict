@@ -1,0 +1,76 @@
+# The ticket office: catalogue and booking, each with its own PostgreSQL instance
+name: ticket-office
+
+services:
+  catalogue:
+    build: ./catalogue                   # the build context, with ./catalogue/Dockerfile
+    image: catalogue:1.1
+    ports:
+      - "8001:8001"
+    environment:
+      DATABASE_URL: postgresql+psycopg://ticket:${POSTGRES_PASSWORD}@db-catalogue:5432/catalogue
+    networks:
+      - default                          # with booking, which calls it
+      - catalogue-db                     # with its database
+    depends_on:
+      db-catalogue:
+        condition: service_healthy       # wait for the health check of db-catalogue
+    restart: on-failure                  # the database can still fail later
+
+  booking:
+    build: ./booking
+    image: booking:1.1
+    ports:
+      - "8002:8002"
+    environment:
+      DATABASE_URL: postgresql+psycopg://ticket:${POSTGRES_PASSWORD}@db-booking:5432/booking
+      CATALOGUE_URL: http://catalogue:8001   # the service name, resolved on default
+    networks:
+      - default
+      - booking-db
+    depends_on:
+      db-booking:                        # catalogue is called on each request, not at start
+        condition: service_healthy
+    restart: on-failure
+
+  db-catalogue:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ticket
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}   # an error when unset or empty
+      POSTGRES_DB: catalogue
+    volumes:
+      - catalogue-data:/var/lib/postgresql/data
+    networks:
+      - catalogue-db                     # not on default: booking cannot reach it
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ticket"]
+      interval: 5s                       # how often the test runs
+      timeout: 3s                        # how long one test may last
+      retries: 5                         # failures in a row before unhealthy
+      start_period: 10s                  # failures in this time do not count
+
+  db-booking:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ticket
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: booking
+    volumes:
+      - booking-data:/var/lib/postgresql/data
+    networks:
+      - booking-db
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ticket"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+networks:                                # default is created anyway
+  catalogue-db:
+  booking-db:
+
+volumes:
+  catalogue-data:
+  booking-data:

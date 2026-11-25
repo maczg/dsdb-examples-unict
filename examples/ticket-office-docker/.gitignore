@@ -1,0 +1,6 @@
+# what each service creates on a laptop stays out of the repository
+.venv/
+__pycache__/
+*.db
+# the password of the databases: .env.example is committed in its place
+.env
