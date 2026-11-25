@@ -1,0 +1,4 @@
+# what each service creates on a laptop stays out of the repository
+.venv/
+__pycache__/
+*.db
